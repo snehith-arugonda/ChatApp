@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Chat App</title>
+    <script src="http://localhost:8080/js/keycloak.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
+
+    <style>
+        body { margin:0; font-family: Arial; }
+        #topbar {
+            background: #2c3e50;
+            color: white;
+            padding: 12px;
+            font-size: 18px;
+        }
+        #layout {
+            display: flex;
+            height: calc(100vh - 50px);
+        }
+        #sidebar {
+            width: 250px;
+            background: #ecf0f1;
+            padding: 10px;
+            border-right: 1px solid #ccc;
+        }
+        #chatList li {
+            padding: 8px;
+            background: white;
+            margin-bottom: 5px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        #messagesArea {
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+            padding: 20px;
+        }
+        #messages {
+            flex: 1;
+            overflow-y: auto;
+            background: #f9f9f9;
+            padding: 10px;
+            border: 1px solid #ddd;
+        }
+        #messages div {
+            margin-bottom: 8px;
+        }
+        #messageBox {
+            display: flex;
+            padding-top: 10px;
+        }
+        #messageInput {
+            flex: 1;
+            padding: 10px;
+        }
+        #sendBtn {
+            padding: 10px 20px;
+        }
+        .attachment-list {
+            font-size: 12px;
+            color: #555;
+            margin-left: 8px;
+        }
+
+        .attachment-item {
+            display: inline-block;
+            background: #eef2f5;
+            padding: 2px 6px;
+            border-radius: 4px;
+            margin-right: 4px;
+            margin-top: 2px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div id="topbar">
+    Welcome, <span id="username">Loading...</span>
+    <button onclick="logout()" style="float:right;">Logout</button>
+</div>
+
+<div id="layout">
+    <div id="sidebar">
+        <h3>Your Chats</h3>
+        <ul id="chatList"></ul>
+    </div>
+
+    <div id="messagesArea">
+        <h3 id="chatTitle">Select a chat</h3>
+        <div id="messages"></div>
+
+        <div id="messageBox" style="display:none; gap:8px;">
+            <input id="messageInput" placeholder="Type message..." />
+
+            <!-- Attachments -->
+            <input
+                    type="file"
+                    id="fileInput"
+                    multiple
+                    accept="*/*"
+            />
+            <div id="selectedFiles" class="attachment-list"></div>
+
+            <button id="sendBtn" onclick="sendMessage()">Send</button>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    let oldestCursor = null;
+    let newestCursor = null;
+    let oldestMessageId = null;
+    let newestMessageId = null;
+    let isLoading = false;
+
+    // ===================================
+    // 🔥 CONFIGURE KEYCLOAK
+    // ===================================
+    const keycloak = new Keycloak({
+        url: "http://localhost:8080/",
+        realm: "master",
+        clientId: "chat-app"
+    });
+
+    let currentChatId = null;
+    let connection = null; // SignalR connection
+
+    // ===================================
+    // 🔥 INIT KEYCLOAK
+    // ===================================
+    keycloak.init({
+        onLoad: "login-required",
+        pkceMethod: "S256",
+        checkLoginIframe: false
+    })
+        .then(auth => {
+            if (!auth || !keycloak.token) {
+                console.error("Keycloak not authenticated or token missing");
+                return;
+            }
+
+            const username = keycloak.tokenParsed?.preferred_username;
+            document.getElementById("username").textContent = username;
+
+            // ✅ ensure token is ready
+            startSignalR();
+
+            loadChats();
+
+            // ✅ keep token fresh
+            setInterval(() => {
+                keycloak.updateToken(70).catch(err => {
+                    console.error("Failed to refresh token", err);
+                });
+            }, 50000);
+        });
+
+    function logout() {
+        keycloak.logout();
+    }
+
+    // ===================================
+    // 🔥 START SIGNALR
+    // ===================================
+    function startSignalR() {
+        connection = new signalR.HubConnectionBuilder()
+            .withUrl("http://localhost:5027/chatHub", {
+                accessTokenFactory: () => keycloak.token
+            })
+            .withAutomaticReconnect()
+            .build();
+
+        connection.on("ReceiveMessage", (chatId, user, message, createdAt, attachments) => {
+            if (chatId == currentChatId) {
+                prependMessage(user, message, attachments ?? []);
+                newestCursor = createdAt;
+            }
+        });
+
+        connection.start().catch(err => console.error(err));
+    }
+
+    // ===================================
+    // 🔥 LOAD CHAT LIST
+    // ===================================
+    async function loadChats() {
+        const result = await fetch("http://localhost:5027/chats", {
+            headers: { "Authorization": "Bearer " + keycloak.token }
+        });
+
+        const chats = await result.json();
+        renderChats(chats);
+    }
+
+    function renderChats(chats) {
+        const ul = document.getElementById("chatList");
+        ul.innerHTML = "";
+
+        chats.forEach(chat => {
+            const li = document.createElement("li");
+            li.textContent = chat.chatRoomName;
+            li.onclick = () => openChat(chat.chatRoomId, chat.chatRoomName);
+            ul.appendChild(li);
+        });
+    }
+
+    // ===================================
+    // 🔥 OPEN CHAT ROOM
+    // ===================================
+    async function openChat(chatId, chatName) {
+        currentChatId = chatId;
+        document.getElementById("chatTitle").textContent = chatName;
+        document.getElementById("messageBox").style.display = "flex";
+
+        const messagesDiv = document.getElementById("messages");
+        messagesDiv.innerHTML = "";
+
+        isLoading = true;
+
+        const response = await fetch(
+            `http://localhost:5027/chats/${chatId}/messages`,
+            { headers: { "Authorization": "Bearer " + keycloak.token } }
+        );
+
+        const messages = await response.json();
+
+        // newest first → render top-down
+        messages.forEach(m =>
+            prependMessage(m.sender, m.messageContent, m.attachments ?? [])
+        );
+
+        if (messages.length > 0) {
+            newestCursor = messages[0].createdAt;
+            newestMessageId = messages[0].id;
+            oldestCursor = messages[messages.length - 1].createdAt;
+            oldestMessageId = messages[messages.length - 1].id;
+        }
+
+        isLoading = false;
+    }
+
+    // ===================================
+    // 🔥 SEND MESSAGE
+    // ===================================
+    async function sendMessage() {
+        const messageInput = document.getElementById("messageInput");
+        const fileInput = document.getElementById("fileInput");
+
+        const msg = messageInput.value.trim();
+        const files = fileInput.files;
+
+        if (!msg && files.length === 0) return;
+
+        // 🔒 5 MB limit per file
+        const MAX_SIZE = 5 * 1024 * 1024;
+
+        for (let file of files) {
+            if (file.size > MAX_SIZE) {
+                alert(`File "${file.name}" exceeds 5 MB limit`);
+                return;
+            }
+        }
+
+        const formData = new FormData();
+        formData.append("messageContent", msg);
+
+        for (let file of files) {
+            formData.append("attachments", file);
+        }
+
+        await fetch(`http://localhost:5027/chats/${currentChatId}/messages`, {
+            method: "POST",
+            headers: {
+                "Authorization": "Bearer " + keycloak.token
+                // ❌ DO NOT set Content-Type for FormData
+            },
+            body: formData
+        });
+
+        messageInput.value = "";
+        fileInput.value = "";
+    }
+
+    // ===================================
+    // 🔥 UI HELPERS
+    // ===================================
+    function prependMessage(user, msg, attachments = []) {
+        const messages = document.getElementById("messages");
+
+        const wrapper = document.createElement("div");
+
+        const text = document.createElement("div");
+        text.textContent = `${user}: ${msg}`;
+        wrapper.appendChild(text);
+
+        if (attachments.length > 0) {
+            const attachmentDiv = document.createElement("div");
+            attachmentDiv.className = "attachment-list";
+
+            attachments.forEach(name => {
+                const span = document.createElement("span");
+                span.className = "attachment-item";
+                span.textContent = name;
+                attachmentDiv.appendChild(span);
+            });
+
+            wrapper.appendChild(attachmentDiv);
+        }
+
+        messages.prepend(wrapper);
+    }
+
+    async function loadOlderMessages() {
+        isLoading = true;
+
+        const messagesDiv = document.getElementById("messages");
+        const previousHeight = messagesDiv.scrollHeight;
+
+        const response = await fetch(
+            `http://localhost:5027/chats/${currentChatId}/messages?cursor=${encodeURIComponent(oldestCursor)}&messageId=${oldestMessageId}&direction=older`,
+            { headers: { "Authorization": "Bearer " + keycloak.token } }
+        );
+
+        const messages = await response.json();
+
+        messages.forEach(m =>
+            prependMessage(m.sender, m.messageContent, m.attachments ?? [])
+        );
+
+        if (messages.length > 0) {
+            oldestCursor = messages[messages.length - 1].createdAt;
+            oldestMessageId = messages[messages.length - 1].id;
+        }
+
+        // keep scroll position stable
+        messagesDiv.scrollTop =
+            messagesDiv.scrollHeight - previousHeight;
+
+        isLoading = false;
+    }
+
+    document.getElementById("fileInput").addEventListener("change", function () {
+        const container = document.getElementById("selectedFiles");
+        container.innerHTML = "";
+
+        Array.from(this.files).forEach(file => {
+            const span = document.createElement("span");
+            span.className = "attachment-item";
+            span.textContent = file.name;
+            container.appendChild(span);
+        });
+    });
+
+    document.getElementById("messages").addEventListener("scroll", async function () {
+        if (this.scrollTop === 0 && !isLoading && oldestCursor) {
+            await loadOlderMessages();
+        }
+    });
+
+</script>
+
+</body>
+</html>

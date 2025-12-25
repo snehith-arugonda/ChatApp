@@ -1,0 +1,39 @@
+{
+  "Version": 1,
+  "Hash": "1vQX5yg2CVFrFd9YVoMLxJmwU4aylymZ4cAdjLV5MSo=",
+  "Source": "ChatApp.API",
+  "BasePath": "_content/ChatApp.API",
+  "Mode": "Default",
+  "ManifestType": "Build",
+  "ReferencedProjectsConfiguration": [],
+  "DiscoveryPatterns": [
+    {
+      "Name": "ChatApp.API/wwwroot",
+      "Source": "ChatApp.API",
+      "ContentRoot": "/Users/snehitharugonda/RiderProjects/ChatApp/src/ChatApp.API/wwwroot/",
+      "BasePath": "_content/ChatApp.API",
+      "Pattern": "**"
+    }
+  ],
+  "Assets": [
+    {
+      "Identity": "/Users/snehitharugonda/RiderProjects/ChatApp/src/ChatApp.API/wwwroot/index.html",
+      "SourceId": "ChatApp.API",
+      "SourceType": "Discovered",
+      "ContentRoot": "/Users/snehitharugonda/RiderProjects/ChatApp/src/ChatApp.API/wwwroot/",
+      "BasePath": "_content/ChatApp.API",
+      "RelativePath": "index.html",
+      "AssetKind": "All",
+      "AssetMode": "All",
+      "AssetRole": "Primary",
+      "AssetMergeBehavior": "PreferTarget",
+      "AssetMergeSource": "",
+      "RelatedAsset": "",
+      "AssetTraitName": "",
+      "AssetTraitValue": "",
+      "CopyToOutputDirectory": "Never",
+      "CopyToPublishDirectory": "PreserveNewest",
+      "OriginalItemSpec": "wwwroot/index.html"
+    }
+  ]
+}
