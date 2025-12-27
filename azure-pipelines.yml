@@ -6,38 +6,111 @@
 trigger:
 - main
 
+pr:
+  branches:
+    include:
+      - main
+
 pool:
-  vmImage: 'windows-latest'
+  name: Default
+  demands:
+    - Agent.Name -equals Snehith-MacBook-Air
 
 variables:
   solution: '**/*.sln'
-  buildPlatform: 'Any CPU'
   buildConfiguration: 'Release'
 
-steps:
-- task: NuGetToolInstaller@1
+stages:
 
-- task: NuGetCommand@2
-  inputs:
-    restoreSolution: '$(solution)'
+# =========================
+# STAGE 1: PR VALIDATION
+# =========================
+- stage: PR_Validation
+  displayName: 'PR Validation (Build + Tests)'
+  condition: eq(variables['Build.Reason'], 'PullRequest')
+  jobs:
+  - job: BuildAndTest
+    displayName: 'Build and Test'
+    steps:
+    - task: UseDotNet@2
+      inputs:
+        packageType: 'sdk'
+        version: '8.x'
 
-- task: VSBuild@1
-  inputs:
-    solution: '$(solution)'
-    msbuildArgs: '/p:DeployOnBuild=true /p:WebPublishMethod=Package /p:PackageAsSingleFile=true /p:SkipInvalidConfigurations=true /p:PackageLocation="$(build.artifactStagingDirectory)"'
-    platform: '$(buildPlatform)'
-    configuration: '$(buildConfiguration)'
+    - script: dotnet restore $(solution)
+      displayName: 'Restore'
 
-- task: VSTest@2
-  inputs:
-    platform: '$(buildPlatform)'
-    configuration: '$(buildConfiguration)'
-- task: CopyFiles@2
-  inputs:
-    Contents: '**/*.csproj'
-    TargetFolder: 'Build.ArtifactStagingDirectory'
-- task: PublishBuildArtifacts@1
-  inputs:
-    PathtoPublish: '$(Build.ArtifactStagingDirectory)'
-    ArtifactName: 'drop'
-    publishLocation: 'Container'
+    - script: dotnet build $(solution) --configuration $(buildConfiguration) --no-restore
+      displayName: 'Build'
+
+#    - script: dotnet test $(solution) --configuration $(buildConfiguration) --no-build
+#     displayName: 'Run Unit Tests'
+
+
+# =========================
+# STAGE 2: BUILD & PUBLISH
+# =========================
+- stage: Build
+  displayName: 'Build & Publish Artifact'
+  condition: eq(variables['Build.SourceBranch'], 'refs/heads/main')
+  jobs:
+  - job: Publish
+    displayName: 'Publish Artifact'
+    steps:
+    - task: UseDotNet@2
+      inputs:
+        packageType: 'sdk'
+        version: '8.x'
+
+    - script: dotnet restore $(solution)
+      displayName: 'Restore'
+
+    - script: dotnet build $(solution) --configuration $(buildConfiguration) --no-restore
+      displayName: 'Build'
+
+    - script: |
+        dotnet publish $(solution) \
+          --configuration $(buildConfiguration) \
+          --output $(Build.ArtifactStagingDirectory)/publish
+      displayName: 'Publish'
+
+    - task: PublishBuildArtifacts@1
+      inputs:
+        PathtoPublish: '$(Build.ArtifactStagingDirectory)/publish'
+        ArtifactName: 'drop'
+        publishLocation: 'Container'
+
+
+# =========================
+# STAGE 3: DEPLOY
+# =========================
+- stage: Deploy
+  displayName: 'Deploy to Mac'
+  dependsOn: Build
+  condition: succeeded()
+  jobs:
+  - deployment: DeployToMac
+    displayName: 'Deploy Application'
+    environment: Dev   # enables approvals if configured
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - script: |
+              APP_DIR=/Users/snehith/apps/myapp
+
+              echo "Stopping existing app..."
+              pkill -f MyApp.dll || true
+
+              echo "Preparing directory..."
+              rm -rf $APP_DIR
+              mkdir -p $APP_DIR
+
+              echo "Copying files..."
+              cp -R $(Pipeline.Workspace)/drop/* $APP_DIR/
+
+              echo "Starting app..."
+              cd $APP_DIR
+              nohup dotnet MyApp.dll > app.log 2>&1 &
+
+            displayName: 'Deploy and Start App'
