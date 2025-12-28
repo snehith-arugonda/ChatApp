@@ -14,7 +14,7 @@ pr:
 pool:
   name: Default
   demands:
-    - Agent.Name -equals Snehith-MacBook-Air
+    - Agent.Name -equals Snehiths-MacBook-Air
 
 variables:
   solution: '**/*.sln'
