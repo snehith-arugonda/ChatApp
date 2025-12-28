@@ -16,7 +16,7 @@ public class MessagesModule(): CarterModule("/chats")
 {
     public override void AddRoutes(IEndpointRouteBuilder app)
     {
-        app.MapGet("/{ChatRoomId}/messages/{query}", (Guid chatroomId, [FromQuery] DateTime? cursor, [FromQuery] Guid messageId, IDistributedCache distributedCache, IMessageService messageService, [FromQuery] PaginationDirection direction = PaginationDirection.Older) =>
+        app.MapGet("/{ChatRoomId}/messages/", (Guid chatroomId, [FromQuery] DateTime? cursor, [FromQuery] Guid? messageId, IDistributedCache distributedCache, IMessageService messageService, [FromQuery] PaginationDirection direction = PaginationDirection.Older) =>
         {
             try
             {
@@ -50,10 +50,10 @@ public class MessagesModule(): CarterModule("/chats")
         {
             try
             {
-                await messageService.AddMessageAsync(chatRoomId, userContext.UserId!.Value, postMessage);
+                var message = await messageService.AddMessageAsync(chatRoomId, userContext.UserId!.Value, postMessage);
                 await cache.RemoveAsync($"chatroom:{chatRoomId}:latest");
                 // send message in chat
-                await hub.Clients.Group($"chat-{chatRoomId}").SendAsync("ReceiveMessage", chatRoomId, userContext.UserName, postMessage.MessageContent);
+                await hub.Clients.Group($"chat-{chatRoomId}").SendAsync("ReceiveMessage", chatRoomId, userContext.UserName, message.MessageContent, message.MessageDate, message.Attachments);
                 return Results.Ok();
             }
             catch (ArgumentException ex)
@@ -74,7 +74,7 @@ public class MessagesModule(): CarterModule("/chats")
                 await hub.Clients.User(userContext.UserId.ToString()!).SendAsync("Error", "An unknow error occured");
                 return Results.StatusCode(400);
             }
-        }).RequireAuthorization().DisableAntiforgery();
+        }).Accepts<PostMessageDto>("multipart/form-data").RequireAuthorization().DisableAntiforgery();
         
         app.MapDelete("/{chatRoomId}/messages{messageId}", (Guid chatroomId, Guid messageId, IMessageService messageService) =>
         {

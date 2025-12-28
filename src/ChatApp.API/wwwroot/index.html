@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html>
 <head>
+    <meta charset="UTF-8">
     <title>Chat App</title>
     <script src="http://localhost:8080/js/keycloak.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
@@ -127,6 +128,7 @@
 
     let currentChatId = null;
     let connection = null; // SignalR connection
+    let username = null;
 
     // ===================================
     // 🔥 INIT KEYCLOAK
@@ -142,7 +144,7 @@
                 return;
             }
 
-            const username = keycloak.tokenParsed?.preferred_username;
+            username = keycloak.tokenParsed?.preferred_username;
             document.getElementById("username").textContent = username;
 
             // ✅ ensure token is ready
@@ -175,7 +177,7 @@
 
         connection.on("ReceiveMessage", (chatId, user, message, createdAt, attachments) => {
             if (chatId == currentChatId) {
-                prependMessage(user, message, attachments ?? []);
+                prependMessage(user, message, attachments ?? [], createdAt);
                 newestCursor = createdAt;
             }
         });
@@ -229,7 +231,7 @@
 
         // newest first → render top-down
         messages.forEach(m =>
-            prependMessage(m.sender, m.messageContent, m.attachments ?? [])
+            prependMessage(m.sender, m.messageContent, m.attachments ?? [], m.messageDate)
         );
 
         if (messages.length > 0) {
@@ -277,7 +279,7 @@
                 "Authorization": "Bearer " + keycloak.token
                 // ❌ DO NOT set Content-Type for FormData
             },
-            body: formData
+            body: formData,
         });
 
         messageInput.value = "";
@@ -287,30 +289,52 @@
     // ===================================
     // 🔥 UI HELPERS
     // ===================================
-    function prependMessage(user, msg, attachments = []) {
+    function prependMessage(user, msg, attachments = [], timestamp) {
         const messages = document.getElementById("messages");
+        const isMine = user === username;
 
         const wrapper = document.createElement("div");
+        wrapper.style.marginBottom = "10px";
+        wrapper.style.display = "flex";
+        wrapper.style.flexDirection = "column";
+        wrapper.style.alignItems = isMine ? "flex-end" : "flex-start";
+
+        const header = document.createElement("div");
+        header.style.fontSize = "12px";
+        header.style.color = "#666";
+        header.style.marginBottom = "2px";
+        header.textContent = `${user} • ${formatTime(timestamp)}`;
 
         const text = document.createElement("div");
-        text.textContent = `${user}: ${msg}`;
+        text.textContent = msg;
+        text.style.background = isMine ? "#d1f0ff" : "#f1f1f1";
+        text.style.padding = "6px 10px";
+        text.style.borderRadius = "8px";
+        text.style.maxWidth = "70%";
+        text.style.wordBreak = "break-word";
+
+        // align bubble itself
+        text.style.alignSelf = isMine ? "flex-end" : "flex-start";
+
+        wrapper.appendChild(header);
         wrapper.appendChild(text);
 
         if (attachments.length > 0) {
             const attachmentDiv = document.createElement("div");
             attachmentDiv.className = "attachment-list";
+            attachmentDiv.style.alignSelf = isMine ? "flex-end" : "flex-start";
 
-            attachments.forEach(name => {
+            attachments.forEach(file => {
                 const span = document.createElement("span");
                 span.className = "attachment-item";
-                span.textContent = name;
+                span.textContent = file;
                 attachmentDiv.appendChild(span);
             });
 
             wrapper.appendChild(attachmentDiv);
         }
 
-        messages.prepend(wrapper);
+        messages.append(wrapper);
     }
 
     async function loadOlderMessages() {
@@ -359,6 +383,12 @@
             await loadOlderMessages();
         }
     });
+
+    function formatTime(isoDate) {
+        if (!isoDate) return "";
+        const date = new Date(isoDate);
+        return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
 
 </script>
 
