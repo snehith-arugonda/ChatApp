@@ -18,8 +18,8 @@ public class MessageService(ChatAppDbContext dbContext, IBlobService blobService
         if (query is { Cursor: not null, MessageId: not null })
         {
             queryable = queryable.Where(x => x.CreatedAt < query.Cursor 
-                                             || x.CreatedAt == query.Cursor &&
-                                             x.MessageId.CompareTo(query.MessageId) < 0);
+                                             || (x.CreatedAt == query.Cursor &&
+                                             x.MessageId.CompareTo(query.MessageId) < 0));
         }
         
         return queryable.OrderByDescending(m => m.CreatedAt)
@@ -32,8 +32,9 @@ public class MessageService(ChatAppDbContext dbContext, IBlobService blobService
                     MessageId = x.MessageId,
                     Sender = x.Sender.Name, 
                     MessageContent = x.MessageContent,
+                    MessageDate = x.CreatedAt,
                     Attachments = x.MessageAttachments.Select(y => y.FileName).ToList()
-                }).ToList();
+                }).OrderBy(x => x.MessageDate).ThenBy(x => x.MessageId).ToList();
     }
 
     public async Task<Guid> SaveDirectMessage(Guid senderId, Guid receiverId, string message)
@@ -88,7 +89,7 @@ public class MessageService(ChatAppDbContext dbContext, IBlobService blobService
         }
     }
 
-    public async Task AddMessageAsync(Guid chatRoomId, Guid senderId, PostMessageDto postMessageDto)
+    public async Task<ResponseMessageDto> AddMessageAsync(Guid chatRoomId, Guid senderId, PostMessageDto postMessageDto)
     {
         if (string.IsNullOrWhiteSpace(postMessageDto.MessageContent) && (postMessageDto.Attachments is null || postMessageDto.Attachments.Count == 0))
         {
@@ -137,6 +138,13 @@ public class MessageService(ChatAppDbContext dbContext, IBlobService blobService
             chatRoom.LastMessageAt = DateTime.UtcNow;
             await dbContext.SaveChangesAsync();
             await tx.CommitAsync();
+            return new ResponseMessageDto()
+            {
+                MessageId = message.MessageId,
+                MessageContent = message.MessageContent,
+                MessageDate = message.CreatedAt,
+                Attachments = message.MessageAttachments.Select(x => x.FileName).ToList()
+            };
         }
         catch (Exception)
         {

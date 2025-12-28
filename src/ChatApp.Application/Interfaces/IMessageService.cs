@@ -8,7 +8,7 @@ public interface IMessageService
 {
     public IEnumerable<ResponseMessageDto> GetMessagesByChatRoom(Guid chatroomId, PaginationQuery query);
     public Task<Guid> SaveDirectMessage(Guid senderId, Guid receiverId, string message);
-    public Task AddMessageAsync(Guid chatRoomId, Guid userId, PostMessageDto postMessage);
+    public Task<ResponseMessageDto> AddMessageAsync(Guid chatRoomId, Guid userId, PostMessageDto postMessage);
     public Message EditMessage(Guid messageId, PostMessageDto postMessage);
     public void DeleteMessage(Guid chatroomId, Guid messageId);
 }

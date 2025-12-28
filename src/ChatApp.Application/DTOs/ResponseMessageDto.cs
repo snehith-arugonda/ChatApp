@@ -6,4 +6,5 @@ public class ResponseMessageDto
     public string? MessageContent { get; set; }
     public string? Sender {get; set;}
     public List<string> Attachments { get; set; } = [];
+    public DateTime MessageDate { get; set; }
 }
