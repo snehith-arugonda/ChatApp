@@ -17,7 +17,7 @@ pool:
     - Agent.Name -equals Snehiths-MacBook-Air
 
 variables:
-  solution: '**/*.sln'
+  solution: 'ChatApp.sln'
   buildConfiguration: 'Release'
 
 stages:
