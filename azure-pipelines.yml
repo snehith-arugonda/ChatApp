@@ -87,7 +87,7 @@ stages:
 - stage: Deploy
   displayName: 'Deploy to Mac'
   dependsOn: Build
-  condition: succeeded()
+  condition: succeeded('Build')
   jobs:
   - deployment: DeployToMac
     displayName: 'Deploy Application'
