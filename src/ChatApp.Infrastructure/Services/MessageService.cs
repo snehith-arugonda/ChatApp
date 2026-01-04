@@ -126,7 +126,7 @@ public class MessageService(ChatAppDbContext dbContext, IBlobService blobService
                         MessageId = message.MessageId,
                         FileName = attachment.FileName,
                         ContentType = attachment.ContentType,
-                        UploadedAt = DateTime.Now,
+                        UploadedAt = DateTime.UtcNow,
                         FileUrl = fileUrl, //need to update this with the blob or any storage URL where file is uploaded
                         FileSize = attachment.Length
                     };
