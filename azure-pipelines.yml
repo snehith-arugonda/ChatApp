@@ -100,7 +100,7 @@ stages:
               APP_DIR=/Users/snehith/apps/myapp
 
               echo "Stopping existing app..."
-              pkill -f MyApp.dll || true
+              pkill -f ChatApp.API.dll || true
 
               echo "Preparing directory..."
               rm -rf $APP_DIR
@@ -111,6 +111,6 @@ stages:
 
               echo "Starting app..."
               cd $APP_DIR
-              nohup dotnet MyApp.dll > app.log 2>&1 &
+              nohup dotnet ChatApp.API.dll > app.log 2>&1 &
 
             displayName: 'Deploy and Start App'
